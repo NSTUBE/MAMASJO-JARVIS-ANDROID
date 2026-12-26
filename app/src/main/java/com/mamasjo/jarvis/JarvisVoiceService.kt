@@ -128,6 +128,13 @@ class JarvisVoiceService : Service(), TextToSpeech.OnInitListener {
             command.contains("pengaturan cepat") -> accessibility?.openQuickSettings() ?: speak("Aktifkan layanan aksesibilitas terlebih dahulu.")
             command.contains("gulir bawah") || command.contains("scroll bawah") -> accessibility?.scrollDown() ?: speak("Aktifkan layanan aksesibilitas terlebih dahulu.")
             command.contains("gulir atas") || command.contains("scroll atas") -> accessibility?.scrollUp() ?: speak("Aktifkan layanan aksesibilitas terlebih dahulu.")
+            command.contains("geser kiri") -> accessibility?.swipeLeft() ?: speak("Aktifkan layanan aksesibilitas terlebih dahulu.")
+            command.contains("geser kanan") -> accessibility?.swipeRight() ?: speak("Aktifkan layanan aksesibilitas terlebih dahulu.")
+            command.contains("aplikasi terakhir") || command.contains("recent apps") -> accessibility?.openRecentApps() ?: speak("Aktifkan layanan aksesibilitas terlebih dahulu.")
+            command.startsWith("ketuk ") || command.startsWith("klik ") -> {
+                val label = raw.substringAfter(" ").trim()
+                if (accessibility?.clickByText(label) == true) speak("Mengetuk $label.") else speak("Tombol atau teks $label tidak ditemukan.")
+            }
             command.startsWith("ketik ") -> {
                 val text = raw.substringAfter("ketik ", "")
                 if (accessibility?.typeText(text) == true) speak("Teks dimasukkan.") else speak("Tidak ada kolom teks aktif atau aksesibilitas belum aktif.")
