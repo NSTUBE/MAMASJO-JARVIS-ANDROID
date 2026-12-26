@@ -3,12 +3,10 @@ package com.mamasjo.jarvis
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.provider.MediaStore
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
-import android.speech.tts.TextToSpeech
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,241 +31,165 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
-class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
-    private var tts: TextToSpeech? = null
-    private var speechRecognizer: SpeechRecognizer? = null
-    private var onRecognized: ((String) -> Unit)? = null
-
-    private val permissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            startListening()
-        } else {
-            say("Izin mikrofon diperlukan untuk menggunakan perintah suara.")
-        }
+class MainActivity : ComponentActivity() {
+    private val permissionsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val micGranted = result[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (micGranted) startVoiceService()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        tts = TextToSpeech(this, this)
-        if (SpeechRecognizer.isRecognitionAvailable(this)) {
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
-        }
-
         setContent {
             MaterialTheme {
                 JarvisScreen(
-                    onListen = { callback -> requestMicAndListen(callback) },
-                    onCommand = ::handleCommand
+                    onStartBackground = ::requestPermissionsAndStart,
+                    onStopBackground = ::stopVoiceService,
+                    onAccessibilitySettings = {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    },
+                    onCommand = ::runForegroundCommand
                 )
             }
         }
     }
 
-    override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            tts?.language = Locale.forLanguageTag("id-ID")
+    private fun requestPermissionsAndStart() {
+        val required = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= 33) required.add(Manifest.permission.POST_NOTIFICATIONS)
+        val missing = required.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
-    }
-
-    private fun say(text: String) {
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mamasjo-utterance")
-    }
-
-    private fun requestMicAndListen(callback: (String) -> Unit) {
-        onRecognized = callback
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            startListening()
+        if (missing.isEmpty()) {
+            startVoiceService()
         } else {
-            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            permissionsLauncher.launch(missing.toTypedArray())
         }
     }
 
-    private fun startListening() {
-        val recognizer = speechRecognizer
-        if (recognizer == null) {
-            say("Pengenalan suara tidak tersedia pada perangkat ini.")
-            return
+    private fun startVoiceService() {
+        val intent = Intent(this, JarvisVoiceService::class.java).apply {
+            action = JarvisVoiceService.ACTION_START
         }
-
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-            )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Silakan ucapkan perintah")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        }
-
-        recognizer.setRecognitionListener(object : RecognitionListener {
-            override fun onResults(results: Bundle?) {
-                val phrase = results
-                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                    .orEmpty()
-                onRecognized?.invoke(phrase)
-            }
-
-            override fun onError(error: Int) {
-                say("Maaf, suara belum tertangkap. Silakan coba lagi.")
-            }
-
-            override fun onReadyForSpeech(params: Bundle?) = Unit
-            override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
-            override fun onBufferReceived(buffer: ByteArray?) = Unit
-            override fun onEndOfSpeech() = Unit
-            override fun onPartialResults(partialResults: Bundle?) = Unit
-            override fun onEvent(eventType: Int, params: Bundle?) = Unit
-        })
-
-        runCatching { recognizer.startListening(intent) }
-            .onFailure { say("Tidak dapat memulai pengenalan suara. Coba lagi.") }
+        ContextCompat.startForegroundService(this, intent)
     }
 
-    private fun handleCommand(raw: String) {
-        val command = raw.lowercase(Locale.forLanguageTag("id-ID")).trim()
-
-        val reply = when {
-            command.contains("buka youtube") -> {
-                if (launchPackage("com.google.android.youtube")) {
-                    "Membuka YouTube."
-                } else {
-                    "YouTube tidak ditemukan di perangkat ini."
-                }
-            }
-
-            command.contains("buka whatsapp") -> {
-                if (launchPackage("com.whatsapp")) {
-                    "Membuka WhatsApp."
-                } else {
-                    "WhatsApp tidak ditemukan di perangkat ini."
-                }
-            }
-
-            command.contains("buka kamera") -> {
-                val opened = runCatching {
-                    startActivity(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
-                }.isSuccess
-                if (opened) "Membuka kamera." else "Aplikasi kamera tidak tersedia."
-            }
-
-            command.contains("jam berapa") -> {
-                "Sekarang pukul " + SimpleDateFormat("HH:mm", Locale.forLanguageTag("id-ID"))
-                    .format(Date())
-            }
-
-            command.isBlank() -> "Saya belum menangkap perintah."
-
-            else -> "Perintah diterima: $raw. Integrasi AI dan otomasi lanjutan belum diaktifkan."
+    private fun stopVoiceService() {
+        val intent = Intent(this, JarvisVoiceService::class.java).apply {
+            action = JarvisVoiceService.ACTION_STOP
         }
-
-        say(reply)
+        startService(intent)
     }
 
-    private fun launchPackage(packageName: String): Boolean {
-        val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: return false
-        return runCatching { startActivity(launchIntent) }.isSuccess
+    private fun runForegroundCommand(raw: String) {
+        val command = raw.lowercase()
+        val access = JarvisAccessibilityService.instance
+        when {
+            command == "kembali" -> access?.globalBack()
+            command == "home" || command == "layar utama" -> access?.globalHome()
+            command.contains("gulir bawah") -> access?.scrollDown()
+            command.contains("gulir atas") -> access?.scrollUp()
+            command.startsWith("ketik ") -> access?.typeText(raw.substringAfter("ketik "))
+            command.contains("buka youtube") -> launchApp("com.google.android.youtube")
+            command.contains("buka whatsapp") -> launchApp("com.whatsapp")
+            command.contains("buka kamera") -> runCatching {
+                startActivity(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE))
+            }
+        }
     }
 
-    override fun onDestroy() {
-        speechRecognizer?.cancel()
-        speechRecognizer?.destroy()
-        speechRecognizer = null
-        tts?.stop()
-        tts?.shutdown()
-        tts = null
-        super.onDestroy()
+    private fun launchApp(packageName: String) {
+        val launch = packageManager.getLaunchIntentForPackage(packageName)
+        if (launch != null) startActivity(launch)
     }
 }
 
 @Composable
 private fun JarvisScreen(
-    onListen: ((String) -> Unit) -> Unit,
+    onStartBackground: () -> Unit,
+    onStopBackground: () -> Unit,
+    onAccessibilitySettings: () -> Unit,
     onCommand: (String) -> Unit
 ) {
     var command by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("Siap menerima perintah suara.") }
+    var status by remember { mutableStateOf("Mode latar belakang belum dijalankan.") }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(22.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("MAMASJO JARVIS", style = MaterialTheme.typography.headlineMedium)
-        Text("Asisten suara Android • Prototype 0.1.1")
+        Text("Background Voice Control • Prototype 0.2.0")
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(status)
                 Button(
                     onClick = {
-                        status = "Mendengarkan…"
-                        onListen { heard ->
-                            command = heard
-                            status = if (heard.isBlank()) {
-                                "Perintah belum tertangkap."
-                            } else {
-                                "Terdeteksi: $heard"
-                            }
-                            onCommand(heard)
-                        }
+                        onStartBackground()
+                        status = "Meminta izin dan memulai layanan suara…"
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("🎙 Mulai perintah suara")
-                }
+                ) { Text("▶ Aktifkan suara latar belakang") }
+                OutlinedButton(
+                    onClick = {
+                        onStopBackground()
+                        status = "Permintaan menghentikan layanan dikirim."
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("■ Hentikan mode suara") }
             }
         }
+
+        Text("Kontrol layar — aktifkan aksesibilitas")
+        Text(
+            "Aktifkan MAMASJO JARVIS di Pengaturan > Aksesibilitas > Aplikasi terunduh. " +
+                "Layanan ini diperlukan untuk perintah layar dan tidak aktif sebelum Anda mengizinkannya."
+        )
+        OutlinedButton(
+            onClick = onAccessibilitySettings,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Buka pengaturan aksesibilitas") }
+
+        Text("Perintah yang dikenali")
+        listOf(
+            "Buka YouTube / WhatsApp / kamera",
+            "Kembali",
+            "Ke Home",
+            "Buka notifikasi",
+            "Buka pengaturan cepat",
+            "Gulir bawah / gulir atas",
+            "Ketik [teks]"
+        ).forEach { Text("• $it") }
 
         OutlinedTextField(
             value = command,
             onValueChange = { command = it },
-            label = { Text("Ketik perintah") },
+            label = { Text("Uji perintah manual") },
             modifier = Modifier.fillMaxWidth()
         )
-
         Button(
             onClick = {
                 onCommand(command)
-                status = "Perintah diproses: $command"
+                status = "Perintah manual dikirim: $command"
             },
             modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Jalankan")
-        }
-
-        Text("Contoh perintah")
-        listOf("Buka YouTube", "Buka WhatsApp", "Buka kamera", "Jam berapa").forEach { example ->
-            OutlinedButton(
-                onClick = {
-                    command = example
-                    onCommand(example)
-                    status = "Perintah diproses: $example"
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(example)
-            }
-        }
+        ) { Text("Jalankan perintah") }
 
         Text(
-            "Fitur lanjutan: AI chat, MCP, otomasi lintas aplikasi, dan kontrol aksesibilitas " +
-                "belum aktif. Aplikasi hanya menjalankan perintah yang tersedia dan diizinkan Android."
+            "Catatan: layanan suara menggunakan mikrofon dan notifikasi permanen selama aktif. " +
+                "Perintah ketuk koordinat, interaksi aplikasi yang kompleks, wake word tanpa batas, " +
+                "dan kendali semua fungsi sistem belum didukung."
         )
     }
 }
