@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">MAMASJO JARVIS</string>
+    <string name="accessibility_service_description">Memungkinkan MAMASJO JARVIS menjalankan perintah suara seperti kembali, Home, membuka notifikasi, menggulir layar, dan mengetik teks. Layanan hanya aktif setelah Anda mengaktifkannya di Pengaturan Aksesibilitas.</string>
+</resources>
