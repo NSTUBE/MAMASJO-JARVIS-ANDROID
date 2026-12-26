@@ -1,45 +1,38 @@
 # MAMASJO JARVIS Android
 
-Aplikasi prototype asisten suara Android berbahasa Indonesia.
+Prototype asisten suara Android berbahasa Indonesia.
 
-## Status build
+## Fitur versi 0.2.0
 
-- Versi aplikasi: **0.1.1**.
-- Build debug APK terakhir: **berhasil** melalui GitHub Actions.
-- Target Android: Android 8.0 (API 26) ke atas; target SDK 35.
-- Pengujian pada perangkat fisik Samsung A05: **belum dilakukan**.
+- Foreground voice service dengan notifikasi permanen saat mikrofon aktif.
+- Pengenalan ucapan bahasa Indonesia yang mencoba mendengarkan kembali setelah satu perintah.
+- Membuka YouTube, WhatsApp, Pengaturan, dan kamera.
+- Perintah aksesibilitas opsional: Kembali, Home, notifikasi, quick settings, recent apps, gulir, geser, ketuk elemen berdasarkan teks, dan ketik teks ke kolom aktif.
+- Input perintah manual dari aplikasi.
 
-## Fitur yang tersedia
+## Cara mengaktifkan
 
-- Speech-to-Text menggunakan Android SpeechRecognizer.
-- Text-to-Speech bahasa Indonesia.
-- Perintah dasar: membuka YouTube, WhatsApp, kamera, dan menyebutkan waktu.
-- Input perintah melalui teks.
-- Antarmuka Jetpack Compose.
+1. Instal APK dan buka MAMASJO JARVIS.
+2. Tekan **Aktifkan suara latar belakang** dan izinkan mikrofon. Pada Android 13+, izinkan notifikasi agar indikator layanan terlihat.
+3. Untuk kontrol layar, tekan **Buka pengaturan aksesibilitas**, pilih MAMASJO JARVIS, lalu aktifkan sendiri.
+4. Kembali ke aplikasi. Saat layanan berjalan, notifikasi menunjukkan bahwa mikrofon sedang aktif.
+5. Ucapkan perintah seperti "Buka WhatsApp", "Kembali", "Ke Home", "Gulir bawah", "Geser kiri", "Ketuk Kirim", atau "Ketik Halo".
+6. Ucapkan **"Jarvis berhenti"** atau tekan tombol berhenti untuk mematikan layanan suara.
 
-## Mengunduh APK
+## Batasan penting Android
 
-1. Buka tab **Actions** pada repository.
-2. Pilih workflow **Build Android APK** dengan status berhasil.
-3. Pada bagian **Artifacts**, unduh `MAMASJO-JARVIS-debug-apk`.
-4. Ekstrak ZIP, lalu instal `app-debug.apk` pada perangkat Android.
+- Layanan mikrofon foreground harus dimulai ketika aplikasi terlihat dan pengguna menekan tombol; Android membatasi memulai layanan mikrofon dari latar belakang.
+- Notifikasi permanen tampil selama layanan aktif. Tidak ada perekaman tersembunyi atau always-on hotword saat layanan mati.
+- Android/OEM dapat menghentikan layanan karena penghemat baterai. Untuk kestabilan, atur baterai aplikasi ke Unrestricted jika tersedia, tanpa menonaktifkan proteksi keamanan.
+- Accessibility hanya bekerja setelah pengguna mengaktifkannya secara eksplisit. Beberapa aplikasi sensitif, layar aman, pembayaran, dan layar sistem dapat membatasi otomasi.
+- Perintah "ketuk" saat ini mencari elemen UI berdasarkan teks atau content description yang sama persis. Tidak semua aplikasi menyediakan label aksesibilitas yang baik.
+- Perintah ketik bekerja pada kolom teks yang sedang aktif dan mendukung ACTION_SET_TEXT.
+- Belum ada AI backend, MCP server, wake word offline, kendali semua pengaturan perangkat, maupun pengujian fisik Samsung A05.
 
-APK tersebut adalah **debug build untuk pengujian**, bukan rilis Play Store. Android mungkin meminta izin instalasi aplikasi dari sumber tersebut.
+## Keamanan
 
-## Build lokal
+Layanan aksesibilitas dapat membaca struktur antarmuka yang sedang aktif untuk menemukan kontrol yang diminta. Gunakan hanya pada perangkat milik sendiri. Jangan gunakan untuk melewati lock screen, persetujuan keamanan, atau melakukan transaksi tanpa konfirmasi.
 
-Buka proyek dengan Android Studio menggunakan JDK 17 dan Android SDK 35. Setelah Gradle Sync selesai, jalankan:
+## Build
 
-```bash
-gradle :app:assembleDebug
-```
-
-APK akan dibuat di `app/build/outputs/apk/debug/app-debug.apk`.
-
-## Keamanan dan batasan
-
-Aplikasi meminta izin mikrofon saat fitur suara digunakan. Pembukaan aplikasi dilakukan melalui intent Android dan hanya untuk aplikasi yang tersedia. Belum ada AI backend, MCP server aktif, kontrol universal perangkat, atau Accessibility Service. Fitur sensitif di masa mendatang harus memakai izin yang jelas dan konfirmasi pengguna; aplikasi tidak boleh melewati lock screen atau kontrol keamanan Android.
-
-## Pengembangan berikutnya
-
-Lihat [docs/ROADMAP.md](docs/ROADMAP.md).
+GitHub Actions membangun debug APK menggunakan JDK 17 dan Gradle 8.9. APK debug bukan rilis Play Store dan belum ditandatangani sebagai rilis produksi.
